@@ -57,6 +57,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
 
     steps:
     - name: Checkout repository
@@ -148,9 +150,104 @@ jobs:
                 print(f'DeviceID replaced with: {custom_id}')
         "
 
-    - name: Upload Artifacts
+    - name: Zip output folders (excluding newcerts)
+      run: |
+        set -e
+        for folder in $(ls -1d *-aosp-chain*); do
+          rm -rf "$folder/newcerts"
+          zip -r "${folder}.zip" "$folder" > /dev/null
+          echo "Created ${folder}.zip ($(du -h "${folder}.zip" | cut -f1))"
+        done
+        echo ""
+        ls -lh *-aosp-chain*.zip
+
+    - name: Set release tag and name
+      run: |
+        echo "REL_TAG=aosp-keybox-$(date -u +%Y%m%d-%H%M%S)" >> "$GITHUB_ENV"
+        echo "REL_NAME=AOSP Keybox Release $(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
+        echo "GEN_TIMESTAMP=$(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> "$GITHUB_ENV"
+        echo "OPENSSL_VERSION=$(openssl version)" >> "$GITHUB_ENV"
+        echo "Tag: $(grep REL_TAG "$GITHUB_ENV" | cut -d= -f2)"
+
+    - name: Generate release notes
+      run: |
+        {
+          echo "## AOSP Keybox Generator Release"
+          echo ""
+          echo "**TEST ONLY** - AOSP test keyboxes for Android Keystore attestation"
+          echo "development. Not signed by Google, and they will fail Play Integrity."
+          echo ""
+          echo "### Assets"
+          echo ""
+          echo "- \`*-aosp-chain1.zip\` - keybox declaring 1 certificate (leaf only)"
+          echo "- \`*-aosp-chain2.zip\` - keybox declaring 2 certificates (leaf + intermediate)"
+          echo "- \`*-aosp-chain3.zip\` - keybox declaring 3 certificates (leaf + intermediate + root)"
+          echo ""
+          echo "### Certificate details"
+          echo ""
+          echo "- EC keys: NIST P-256 (prime256v1)"
+          echo "- RSA keys: 2048-bit, PKCS#1 PEM encoding"
+          echo "- Subjects: AOSP test subjects"
+          echo "- Validity: 3650 days leaf/intermediate, 7300 days root"
+          echo "- KeyDescription: OID 1.3.6.1.4.1.11129.2.1.17, attestation v4, security level 0 (software)"
+          echo ""
+          echo "### Each zip contains"
+          echo ""
+          echo "- \`keybox.xml\`"
+          echo "- \`ecPrivateKey.pem\`, \`rsaPrivateKey.pem\`"
+          echo "- \`ecCert_1-3.pem\`, \`rsaCert_1-3.pem\`"
+          echo "- \`generation.log\`, \`openssl_aosp.cnf\`"
+          echo ""
+          echo "---"
+          echo ""
+          echo "Generated: ${{ env.GEN_TIMESTAMP }}"
+          echo ""
+          echo "Python: 3.10"
+          echo ""
+          echo "OpenSSL: ${{ env.OPENSSL_VERSION }}"
+          echo ""
+          echo "Workflow run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        } > release_notes.md
+        cat release_notes.md
+
+    - name: Create GitHub Release
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: ${{ env.REL_TAG }}
+        name: ${{ env.REL_NAME }}
+        body_path: release_notes.md
+        files: |
+          *-aosp-chain*.zip
+        draft: false
+        prerelease: false
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Upload generation logs as artifacts
+      if: always()
       uses: actions/upload-artifact@v6
       with:
-        name: AOSP-Keyboxes-Custom-Pack
+        name: generation-logs-${{ env.REL_TAG }}
         path: |
-          *-aosp-chain*
+          *-aosp-chain*/generation.log
+        retention-days: 30
+
+    - name: Cleanup workspace
+      if: always()
+      run: |
+        rm -rf *-aosp-chain*
+        rm -f *-aosp-chain*.zip release_notes.md
+
+    - name: Summary
+      if: success()
+      run: |
+        {
+          echo "### AOSP Keybox Generation Successful"
+          echo ""
+          echo "- Release: ${{ env.REL_NAME }}"
+          echo "- Tag: ${{ env.REL_TAG }}"
+          echo "- Generated: ${{ env.GEN_TIMESTAMP }}"
+          echo "- OpenSSL: ${{ env.OPENSSL_VERSION }}"
+          echo ""
+          echo "[View release](${{ github.server_url }}/${{ github.repository }}/releases/tag/${{ env.REL_TAG }})"
+        } >> "$GITHUB_STEP_SUMMARY"
