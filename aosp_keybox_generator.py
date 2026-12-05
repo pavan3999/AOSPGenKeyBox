@@ -538,6 +538,17 @@ def generate_chain(num_certs: int) -> bool:
     rsa_leaf_crt = os.path.join(output_folder, "rsaCert_1.pem")
     if run(f'openssl genrsa -out "{rsa_leaf_key}" 2048', silent=True) != 0:
         return False
+
+    # The keymaster TA parses RSA private keys only as PKCS#1 ("RSA PRIVATE
+    # KEY"). OpenSSL 3.x writes genrsa output as PKCS#8 ("PRIVATE KEY"), which
+    # the TA rejects, so re-encode the leaf key as traditional PKCS#1.
+    rsa_leaf_pkcs1 = os.path.join(output_folder, "rsa_leaf_pkcs1.tmp")
+    if run(
+        f'openssl rsa -in "{rsa_leaf_key}" -traditional -out "{rsa_leaf_pkcs1}"',
+        silent=True,
+    ) != 0:
+        return False
+    os.replace(rsa_leaf_pkcs1, rsa_leaf_key)
     if run(
         f'openssl req -new -key "{rsa_leaf_key}" -out "{rsa_leaf_csr}" '
         f'-subj "{AOSP_LEAF_SUBJ_RSA}" {cnf_req}',

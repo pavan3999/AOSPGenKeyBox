@@ -4,52 +4,52 @@ on:
   workflow_dispatch:
     inputs:
       custom_device_id:
-        description: "1. 自定义 DeviceID (留空则随机生成)"
+        description: "1. Custom DeviceID (leave blank to generate randomly)"
         required: false
         type: string
         default: ""
       custom_start_date:
-        description: "2. 伪装起始时间 (例如: '2024-01-01 12:00:00'，留空则用当前系统时间)"
+        description: "2. Fake start time (e.g. '2024-01-01 12:00:00'; leave blank to use the current system time)"
         required: false
         type: string
         default: ""
       custom_org:
-        description: "3. 自定义组织/公司 O (最大 64 字符)"
+        description: "3. Custom organization / company O (max 64 characters)"
         required: false
         type: string
         default: "Google LLC"
       custom_country:
-        description: "4. 自定义国家 C (两位大写，例如：US)"
+        description: "4. Custom country C (two uppercase letters, e.g. US)"
         required: false
         type: string
         default: "US"
       custom_root_cn:
-        description: "5. 【根证书 CN】(最大 64 字符)"
+        description: "5. [Root certificate CN] (max 64 characters)"
         required: false
         type: string
         default: "Android Keystore Software Attestation Root"
       custom_int_cn:
-        description: "6. 【中间证书 CA CN】(最大 64 字符)"
+        description: "6. [Intermediate CA certificate CN] (max 64 characters)"
         required: false
         type: string
         default: "Android Keystore Software Attestation CA"
       custom_leaf_ec_cn:
-        description: "7. 【终端 EC 证书 CN】(最大 64 字符)"
+        description: "7. [Leaf EC certificate CN] (max 64 characters)"
         required: false
         type: string
         default: "Android Keystore Software Attestation Key EC"
       custom_leaf_rsa_cn:
-        description: "8. 【终端 RSA 证书 CN】(最大 64 字符)"
+        description: "8. [Leaf RSA certificate CN] (max 64 characters)"
         required: false
         type: string
         default: "Android Keystore Software Attestation Key RSA"
       root_validity_days:
-        description: "9. Root 证书有效天数"
+        description: "9. Root certificate validity in days"
         required: false
         type: string
         default: "7300"
       leaf_validity_days:
-        description: "10. 中间和终端证书有效天数"
+        description: "10. Intermediate and leaf certificate validity in days"
         required: false
         type: string
         default: "3650"
@@ -92,13 +92,13 @@ jobs:
         import os
         path = 'aosp_keybox_generator.py'
         if not os.path.exists(path):
-            print('未找到 aosp_keybox_generator.py')
+            print('aosp_keybox_generator.py not found')
             exit(0)
             
         with open(path, 'r', encoding='utf-8') as f:
             content = f.read()
             
-        # 映射需要替换的内容（自动安全截断，防止超出 OpenSSL 硬性上限）
+        # Values to replace (truncated safely to stay under OpenSSL's hard limits)
         replacements = {
             'AOSP Test Attestation Root': os.environ['ROOT_CN'][:64],
             'AOSP Test OEM Attestation CA': os.environ['INT_CN'][:64],
@@ -115,7 +115,7 @@ jobs:
             
         with open(path, 'w', encoding='utf-8') as f:
             f.write(content)
-        print('aosp_keybox_generator.py 配置深度自定义应用成功！')
+        print('Custom certificate configuration applied to aosp_keybox_generator.py')
         "
 
     - name: Generate Keyboxes
@@ -124,10 +124,10 @@ jobs:
         START_DATE: ${{ inputs.custom_start_date }}
       run: |
         if [ -n "$START_DATE" ]; then
-          echo "正在以伪装时间运行: $START_DATE"
+          echo "Running with the fake start time: $START_DATE"
           faketime "$START_DATE" python aosp_keybox_generator.py
         else
-          echo "使用当前系统时间运行"
+          echo "Running with the current system time"
           python aosp_keybox_generator.py
         fi
 
@@ -145,7 +145,7 @@ jobs:
                     f.seek(0)
                     f.write(re.sub(r'DeviceID=\"[^\"]+\"', f'DeviceID=\"{custom_id}\"', content))
                     f.truncate()
-                print(f'成功将 DeviceID 替换为: {custom_id}')
+                print(f'DeviceID replaced with: {custom_id}')
         "
 
     - name: Upload Artifacts
