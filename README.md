@@ -9,13 +9,13 @@
 - Full CA hierarchy: Root → Intermediate → Leaf  
 - ECDSA (P-256) and RSA (2048) keypairs  
 - KeyDescription ASN.1 structure injection  
-- Timestamped UTC folders with minimal essential files only  
+- Timestamped IST (Asia/Kolkata) folders with minimal essential files only  
 - Comprehensive logging (`generation.log` per chain)  
 
 ## Output Files (per chain)
 
 ```
-202*-*-UTC-aosp-chainX/
+202*-*-IST-aosp-chainX/
 ├── keybox.xml                 # Main attestation keybox
 ├── ecPrivateKey.pem           # EC leaf private key
 ├── rsaPrivateKey.pem          # RSA leaf private key  
@@ -70,14 +70,14 @@ CI=true python3 aosp_keybox_generator.py
 AOSP Keybox Generator v2.1
 Generating attestation keyboxes...
 [INFO] Requires openssl_aosp.cnf in script directory
-[OK] Chain 1 complete: 202*-*-UTC-aosp-chainX
-[OK] Chain 2 complete: 202*-*-UTC-aosp-chainX  
-[OK] Chain 3 complete: 202*-*-UTC-aosp-chainX
+[OK] Chain 1 complete: 202*-*-IST-aosp-chainX
+[OK] Chain 2 complete: 202*-*-IST-aosp-chainX  
+[OK] Chain 3 complete: 202*-*-IST-aosp-chainX
 
 Output locations:
-  • 202*-*-UTC-aosp-chainX
-  • 202*-*-UTC-aosp-chainX
-  • 202*-*-UTC-aosp-chainX
+  • 202*-*-IST-aosp-chainX
+  • 202*-*-IST-aosp-chainX
+  • 202*-*-IST-aosp-chainX
 ```
 
 ## Keybox Structure

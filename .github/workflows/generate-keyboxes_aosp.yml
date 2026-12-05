@@ -123,6 +123,7 @@ jobs:
     - name: Generate Keyboxes
       env:
         CI: "true"
+        TZ: Asia/Kolkata
         START_DATE: ${{ inputs.custom_start_date }}
       run: |
         if [ -n "$START_DATE" ]; then
@@ -163,9 +164,9 @@ jobs:
 
     - name: Set release tag and name
       run: |
-        echo "REL_TAG=aosp-keybox-$(date -u +%Y%m%d-%H%M%S)" >> "$GITHUB_ENV"
-        echo "REL_NAME=AOSP Keybox Release $(date -u +%Y-%m-%d)" >> "$GITHUB_ENV"
-        echo "GEN_TIMESTAMP=$(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> "$GITHUB_ENV"
+        echo "REL_TAG=aosp-keybox-$(TZ=Asia/Kolkata date +%Y%m%d-%H%M%S)" >> "$GITHUB_ENV"
+        echo "REL_NAME=AOSP Keybox Release $(TZ=Asia/Kolkata date +%Y-%m-%d)" >> "$GITHUB_ENV"
+        echo "GEN_TIMESTAMP=$(TZ=Asia/Kolkata date '+%Y-%m-%d %H:%M:%S IST')" >> "$GITHUB_ENV"
         echo "OPENSSL_VERSION=$(openssl version)" >> "$GITHUB_ENV"
         echo "Tag: $(grep REL_TAG "$GITHUB_ENV" | cut -d= -f2)"
 

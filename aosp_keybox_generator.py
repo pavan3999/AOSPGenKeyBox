@@ -10,8 +10,20 @@ import traceback
 import subprocess
 import shutil
 from random import randint, choice
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import List
+
+try:
+    from zoneinfo import ZoneInfo
+
+    IST = ZoneInfo("Asia/Kolkata")
+except Exception:  # tzdata missing (e.g. minimal Windows/Termux)
+    # India has no DST, so a fixed +05:30 offset is exact.
+    IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def ist_now() -> datetime:
+    return datetime.now(IST)
 
 try:
     os.chdir(os.path.abspath(os.path.dirname(__file__)))
@@ -232,7 +244,7 @@ def init_logging(output_folder: str) -> None:
 
 
 def log(message: str, level: str = "INFO", console: bool = True) -> None:
-    timestamp = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    timestamp = ist_now().strftime("%Y-%m-%d %H:%M:%S IST")
     log_entry = f"[{timestamp}] [{level}] {message}"
 
     if console:
@@ -285,7 +297,7 @@ def close_logging() -> None:
 
 
 def create_timestamped_folder(chain_length: int) -> str:
-    timestamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-UTC")
+    timestamp = ist_now().strftime("%Y%m%d-%H%M%S-IST")
     folder_name = f"{timestamp}-aosp-chain{chain_length}"
     folder_path = os.path.join(os.getcwd(), folder_name)
     try:
