@@ -47,6 +47,11 @@ The RKP-style chain (`*-aosp-chain4`) has a different layout:
 The root is self-signed and named as a test root: the chain verifies against
 nothing but itself, and is meant for exercising a verifier you control.
 
+The `chain4` leaf also carries the RKP provisioning-information extension
+(`1.3.6.1.4.1.11129.2.1.30`, CBOR) with a test vendor, followed by the
+KeyDescription extension (`1.3.6.1.4.1.11129.2.1.17`), matching the layout a
+real RKP chain uses.
+
 ## Prerequisites
 
 Install dependencies via:

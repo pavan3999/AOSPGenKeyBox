@@ -72,4 +72,5 @@ keyUsage = critical,digitalSignature
 extendedKeyUsage = clientAuth
 subjectKeyIdentifier = hash
 authorityKeyIdentifier = keyid:always,issuer
+1.3.6.1.4.1.11129.2.1.30 = DER:PROVINFO_HEX_PLACEHOLDER
 1.3.6.1.4.1.11129.2.1.17 = DER:KEYDESC_HEX_PLACEHOLDER

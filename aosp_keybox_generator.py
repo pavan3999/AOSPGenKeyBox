@@ -352,6 +352,42 @@ def validate_xml(xml_content: str) -> bool:
         return False
 
 
+def _cbor_head(major: int, value: int) -> bytes:
+    """Encode a CBOR initial byte plus argument for the given major type."""
+    if value < 24:
+        return bytes([(major << 5) | value])
+    if value < 256:
+        return bytes([(major << 5) | 24, value])
+    if value < 65536:
+        return bytes([(major << 5) | 25]) + value.to_bytes(2, "big")
+    return bytes([(major << 5) | 26]) + value.to_bytes(4, "big")
+
+
+def _cbor_text(text: str) -> bytes:
+    raw = text.encode("utf-8")
+    return _cbor_head(3, len(raw)) + raw
+
+
+def create_provisioning_info_cbor() -> bytes:
+    """RKP provisioning information, encoded as CBOR.
+
+    Real RKP chains carry this in extension 1.3.6.1.4.1.11129.2.1.30, naming
+    the vendor and the key's provisioning status. This produces a fixture with
+    the same shape, using a test vendor name.
+    """
+    inner = _cbor_head(5, 1) + _cbor_head(0, 1) + _cbor_text("NOT_APPROVED")
+    body = (
+        _cbor_head(5, 3)
+        + _cbor_head(0, 1)
+        + _cbor_head(0, 64)
+        + _cbor_head(0, 3)
+        + _cbor_text("Test Vendor")
+        + _cbor_head(0, 5)
+        + inner
+    )
+    return body
+
+
 def create_keydescription_asn1() -> bytes:
     if not ASN1_AVAILABLE:
         log(
@@ -465,6 +501,10 @@ def generate_chain(num_certs: int) -> bool:
                 console=False,
             )
             cnf_text = cnf_text.replace("KEYDESC_HEX_PLACEHOLDER", keydesc_hex)
+
+        prov_der = create_provisioning_info_cbor()
+        if prov_der:
+            cnf_text = cnf_text.replace("PROVINFO_HEX_PLACEHOLDER", prov_der.hex())
 
         write_text(cnf_dst, cnf_text)
         log(
@@ -696,6 +736,10 @@ def generate_rkp_chain() -> bool:
         kd_der = create_keydescription_asn1()
         if kd_der:
             cnf_text = cnf_text.replace("KEYDESC_HEX_PLACEHOLDER", kd_der.hex())
+
+        prov_der = create_provisioning_info_cbor()
+        if prov_der:
+            cnf_text = cnf_text.replace("PROVINFO_HEX_PLACEHOLDER", prov_der.hex())
         write_text(cnf_dst, cnf_text)
     except Exception as e:
         log_exception(e, "RKP config preparation")
