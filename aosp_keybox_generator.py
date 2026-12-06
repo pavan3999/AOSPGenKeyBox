@@ -62,6 +62,16 @@ AOSP_INT_SUBJ = "/CN=AOSP Test OEM Attestation CA/O=Android Open Source Project/
 AOSP_LEAF_SUBJ_EC = "/CN=AOSP Test Keystore Attestation Key EC/O=Android Open Source Project/C=US"
 AOSP_LEAF_SUBJ_RSA = "/CN=AOSP Test Keystore Attestation Key RSA/O=Android Open Source Project/C=US"
 
+# RKP-style profile: leaf -> CA3 -> CA2 -> root, EC only, short-lived
+RKP_ROOT_SUBJ = "/CN=Test RKP Attestation Root/O=Android Open Source Project/C=US"
+RKP_CA2_SUBJ = "/CN=Test RKP CA2/O=Android Open Source Project/C=US"
+RKP_CA3_SUBJ = "/CN=Test RKP CA3/O=Android Open Source Project/C=US"
+RKP_LEAF_SUBJ = "/CN=Test RKP Device Key/O=Android Open Source Project/C=US"
+RKP_LEAF_DAYS = 14
+RKP_CA3_DAYS = 70
+RKP_CA2_DAYS = 400
+RKP_ROOT_DAYS = 3650
+
 keyboxFormatter = """<?xml version="1.0"?>
 <AndroidAttestation>
 <NumberOfKeyboxes>1</NumberOfKeyboxes>
@@ -80,6 +90,22 @@ keyboxFormatter = """<?xml version="1.0"?>
 <CertificateChain>
 <NumberOfCertificates>{count}</NumberOfCertificates>
 {rsa_chain}
+</CertificateChain>
+</Key>
+</Keybox>
+</AndroidAttestation>
+"""
+
+rkpKeyboxFormatter = """<?xml version="1.0"?>
+<AndroidAttestation>
+<NumberOfKeyboxes>1</NumberOfKeyboxes>
+<Keybox DeviceID="{device_id}">
+<Key algorithm="ecdsa">
+<PrivateKey format="pem">
+{ec_priv}</PrivateKey>
+<CertificateChain>
+<NumberOfCertificates>4</NumberOfCertificates>
+{ec_chain}
 </CertificateChain>
 </Key>
 </Keybox>
@@ -189,6 +215,7 @@ def cleanup_intermediate_files(output_folder: str) -> bool:
         "ecCert_1.pem",
         "ecCert_2.pem",
         "ecCert_3.pem",
+        "ecCert_4.pem",
         "rsaCert_1.pem",
         "rsaCert_2.pem",
         "rsaCert_3.pem",
@@ -637,6 +664,158 @@ def generate_chain(num_certs: int) -> bool:
         return False
 
 
+def generate_rkp_chain() -> bool:
+    """Generate a 4-certificate, EC-only keybox shaped like an RKP chain.
+
+    The layout mirrors Remote Key Provisioning chains (leaf -> CA3 -> CA2 ->
+    root) with the short validity windows RKP uses. The root is self-signed
+    and named as a test root, so the chain verifies against nothing but
+    itself; it is a fixture for exercising a verifier you control, not a
+    substitute for Google-issued key material.
+    """
+    log("Generating 4-certificate RKP-style chain", console=False)
+    output_folder = create_timestamped_folder(4)
+    init_logging(output_folder)
+
+    device_id = "QTI-" + "".join([choice("0123456789abcdef") for _ in range(10)])
+    log(f"Device ID: {device_id}")
+
+    os.makedirs(os.path.join(output_folder, "newcerts"), exist_ok=True)
+    write_text(os.path.join(output_folder, "index.txt"), "")
+    write_text(os.path.join(output_folder, "serial"), "01")
+
+    cnf_src = os.path.join(os.path.dirname(__file__), "openssl_aosp.cnf")
+    cnf_dst = os.path.join(output_folder, "openssl_aosp.cnf")
+    if not os.path.exists(cnf_src):
+        log(f"openssl_aosp.cnf not found at {cnf_src}", level="ERROR")
+        return False
+
+    try:
+        with open(cnf_src, "r", encoding="utf-8") as f:
+            cnf_text = f.read()
+        kd_der = create_keydescription_asn1()
+        if kd_der:
+            cnf_text = cnf_text.replace("KEYDESC_HEX_PLACEHOLDER", kd_der.hex())
+        write_text(cnf_dst, cnf_text)
+    except Exception as e:
+        log_exception(e, "RKP config preparation")
+        return False
+
+    cnf_req = f'-config "{cnf_dst}"'
+    cnf_x509 = f'-extfile "{cnf_dst}"'
+
+    def new_ec_key(name: str) -> str:
+        path = os.path.join(output_folder, name)
+        if run(
+            f'openssl ecparam -name prime256v1 -genkey -out "{path}"', silent=True
+        ) != 0:
+            return ""
+        return path
+
+    def new_csr(key: str, name: str, subj: str) -> str:
+        path = os.path.join(output_folder, name)
+        if run(
+            f'openssl req -new -key "{key}" -out "{path}" -subj "{subj}" {cnf_req}',
+            silent=True,
+        ) != 0:
+            return ""
+        return path
+
+    def sign(
+        csr: str, ca_crt: str, ca_key: str, name: str, days: int, ext: str
+    ) -> str:
+        path = os.path.join(output_folder, name)
+        if run(
+            f'openssl x509 -req -in "{csr}" -CA "{ca_crt}" -CAkey "{ca_key}" '
+            f'-CAcreateserial -out "{path}" -days {days} {cnf_x509} '
+            f"-extensions {ext}",
+            silent=True,
+        ) != 0:
+            return ""
+        return path
+
+    root_key = new_ec_key("rkp_root.key")
+    root_crt = os.path.join(output_folder, "ecCert_4.pem")
+    if not root_key or run(
+        f'openssl req -new -x509 -key "{root_key}" -out "{root_crt}" '
+        f'-days {RKP_ROOT_DAYS} -subj "{RKP_ROOT_SUBJ}" {cnf_req} '
+        f"-extensions v3_root",
+        silent=True,
+    ) != 0:
+        return False
+
+    ca2_key = new_ec_key("rkp_ca2.key")
+    ca2_csr = new_csr(ca2_key, "rkp_ca2.csr", RKP_CA2_SUBJ) if ca2_key else ""
+    ca2_crt = (
+        sign(ca2_csr, root_crt, root_key, "ecCert_3.pem", RKP_CA2_DAYS, "v3_intermediate")
+        if ca2_csr
+        else ""
+    )
+    if not ca2_crt:
+        return False
+
+    ca3_key = new_ec_key("rkp_ca3.key")
+    ca3_csr = new_csr(ca3_key, "rkp_ca3.csr", RKP_CA3_SUBJ) if ca3_key else ""
+    ca3_crt = (
+        sign(ca3_csr, ca2_crt, ca2_key, "ecCert_2.pem", RKP_CA3_DAYS, "v3_intermediate")
+        if ca3_csr
+        else ""
+    )
+    if not ca3_crt:
+        return False
+
+    leaf_key = os.path.join(output_folder, "ecPrivateKey.pem")
+    if run(
+        f'openssl ecparam -name prime256v1 -genkey -out "{leaf_key}"', silent=True
+    ) != 0:
+        return False
+    leaf_csr = new_csr(leaf_key, "rkp_leaf.csr", RKP_LEAF_SUBJ)
+    leaf_crt = (
+        sign(leaf_csr, ca3_crt, ca3_key, "ecCert_1.pem", RKP_LEAF_DAYS, "v3_rkp_leaf")
+        if leaf_csr
+        else ""
+    )
+    if not leaf_crt:
+        return False
+
+    try:
+        chain_pems = [read_text(p) for p in (leaf_crt, ca3_crt, ca2_crt, root_crt)]
+        keybox_xml = rkpKeyboxFormatter.format(
+            device_id=device_id,
+            ec_priv=read_text(leaf_key),
+            ec_chain=format_chain_xml(chain_pems),
+        )
+
+        keybox_path = os.path.join(output_folder, "keybox.xml")
+        if not validate_xml(keybox_xml):
+            log("XML validation warning (continuing)", level="WARN")
+
+        write_text(keybox_path, keybox_xml)
+        log(
+            f"RKP-style keybox generated: {keybox_path} ({len(keybox_xml)} bytes)",
+            level="OK",
+        )
+
+        run_prettify_script(output_folder)
+        cleanup_intermediate_files(output_folder)
+
+        for name in ("ecCert_1.pem", "ecCert_2.pem", "ecCert_3.pem", "ecCert_4.pem"):
+            if not os.path.exists(os.path.join(output_folder, name)):
+                log(f"Missing {name} in RKP-style output", level="ERROR")
+                return False
+
+        log(
+            "Successfully generated 4-cert RKP-style chain (EC only)",
+            level="OK",
+        )
+        print(f"[OK] Chain 4 complete: {output_folder}")
+        close_logging()
+        return True
+    except Exception as e:
+        log_exception(e, "RKP keybox assembly")
+        return False
+
+
 def pressTheEnterKeyToExit(errorLevel=None) -> None:
     try:
         if errorLevel == EXIT_SUCCESS:
@@ -719,6 +898,15 @@ def main() -> int:
                 return EXIT_FAILURE
 
         log(
+            "Generating RKP-style 4-certificate chain",
+            console=False,
+        )
+        if not generate_rkp_chain():
+            log("Failed to generate RKP-style chain", level="ERROR")
+            pressTheEnterKeyToExit(EXIT_FAILURE)
+            return EXIT_FAILURE
+
+        log(
             "All NEW certificate chains generated successfully",
             level="OK",
         )
@@ -731,6 +919,7 @@ def main() -> int:
                 if f.endswith("-aosp-chain1")
                 or f.endswith("-aosp-chain2")
                 or f.endswith("-aosp-chain3")
+                or f.endswith("-aosp-chain4")
             ]
         ):
             if os.path.isdir(folder):

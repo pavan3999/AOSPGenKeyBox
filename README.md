@@ -6,6 +6,7 @@
 ## Features
 
 - Generates 1-, 2-, and 3-certificate chains  
+- Generates an RKP-style 4-certificate chain (leaf → CA3 → CA2 → root, EC only, short-lived)  
 - Full CA hierarchy: Root → Intermediate → Leaf  
 - ECDSA (P-256) and RSA (2048) keypairs  
 - KeyDescription ASN.1 structure injection  
@@ -28,6 +29,23 @@
 ├── generation.log             # Detailed logs
 └── openssl_aosp.cnf           # Generated config
 ```
+
+The RKP-style chain (`*-aosp-chain4`) has a different layout:
+
+```
+202*-*-IST-aosp-chain4/
+├── keybox.xml                 # EC-only keybox, 4 certificates
+├── ecPrivateKey.pem           # Device key (14-day validity)
+├── ecCert_1.pem               # Leaf, issued by Test RKP CA3
+├── ecCert_2.pem               # Test RKP CA3 (70 days)
+├── ecCert_3.pem               # Test RKP CA2 (400 days)
+├── ecCert_4.pem               # Test RKP Attestation Root (self-signed)
+├── generation.log
+└── openssl_aosp.cnf
+```
+
+The root is self-signed and named as a test root: the chain verifies against
+nothing but itself, and is meant for exercising a verifier you control.
 
 ## Prerequisites
 

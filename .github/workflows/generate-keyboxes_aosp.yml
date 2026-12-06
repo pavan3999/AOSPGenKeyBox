@@ -183,6 +183,7 @@ jobs:
           echo "- \`*-aosp-chain1.zip\` - keybox declaring 1 certificate (leaf only)"
           echo "- \`*-aosp-chain2.zip\` - keybox declaring 2 certificates (leaf + intermediate)"
           echo "- \`*-aosp-chain3.zip\` - keybox declaring 3 certificates (leaf + intermediate + root)"
+          echo "- \`*-aosp-chain4.zip\` - RKP-style EC-only keybox, 4 certificates, short-lived (self-signed test root)"
           echo ""
           echo "### Certificate details"
           echo ""
